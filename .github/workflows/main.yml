@@ -20,6 +20,17 @@ jobs:
       - name: Checkout source
         uses: actions/checkout@v4
 
+      # Tự tìm thư mục chứa source (nơi có capacitor.config.ts), kể cả khi
+      # bạn upload source vào thư mục con thay vì thư mục gốc của repo
+      - name: Locate project directory
+        run: |
+          CFG=$(find . -name capacitor.config.ts -not -path '*/node_modules/*' | head -1)
+          if [ -z "$CFG" ]; then echo "Không tìm thấy capacitor.config.ts"; ls -R | head -50; exit 1; fi
+          DIR=$(dirname "$CFG")
+          echo "APP_DIR=$DIR" >> "$GITHUB_ENV"
+          echo "Project dir: $DIR"
+          ls -a "$DIR"
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
@@ -44,23 +55,28 @@ jobs:
 
       # yarn.lock chưa có @capacitor/* nên không dùng --immutable
       - name: Install dependencies
+        working-directory: ${{ env.APP_DIR }}
         run: yarn install --no-immutable
 
       # package.json chưa có @capacitor/android, cần cho "cap add android"
       - name: Add Capacitor Android package
+        working-directory: ${{ env.APP_DIR }}
         run: yarn add @capacitor/android@^7.4.3
 
       - name: Build web game (webpack -> dist/)
+        working-directory: ${{ env.APP_DIR }}
         run: yarn build
 
       - name: Add Android platform
+        working-directory: ${{ env.APP_DIR }}
         run: npx cap add android
 
       - name: Sync dist/ into Android project
+        working-directory: ${{ env.APP_DIR }}
         run: npx cap sync android
 
       - name: Build debug APK
-        working-directory: android
+        working-directory: ${{ env.APP_DIR }}/android
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon assembleDebug
@@ -69,6 +85,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: pool-arena-offline-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ env.APP_DIR }}/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
