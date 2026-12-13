@@ -20,12 +20,24 @@ jobs:
       - name: Checkout source
         uses: actions/checkout@v4
 
-      # Tự tìm thư mục chứa source (nơi có capacitor.config.ts), kể cả khi
-      # bạn upload source vào thư mục con thay vì thư mục gốc của repo
+      # Repo của bạn chỉ chứa file .zip (chưa giải nén) -> tự giải nén.
+      # Nếu source đã được giải nén sẵn trong repo thì bước này bỏ qua.
+      - name: Unzip source if needed
+        run: |
+          if [ -z "$(find . -name capacitor.config.ts -not -path './_src/*' -not -path '*/node_modules/*' | head -1)" ]; then
+            ZIP=$(find . -maxdepth 3 -name '*.zip' | head -1)
+            if [ -n "$ZIP" ]; then
+              echo "Giải nén: $ZIP"
+              mkdir -p _src
+              unzip -q -o "$ZIP" -d _src
+            fi
+          fi
+
+      # Tự tìm thư mục chứa source (nơi có capacitor.config.ts)
       - name: Locate project directory
         run: |
           CFG=$(find . -name capacitor.config.ts -not -path '*/node_modules/*' | head -1)
-          if [ -z "$CFG" ]; then echo "Không tìm thấy capacitor.config.ts"; ls -R | head -50; exit 1; fi
+          if [ -z "$CFG" ]; then echo "Không tìm thấy capacitor.config.ts"; ls -aR | head -50; exit 1; fi
           DIR=$(dirname "$CFG")
           echo "APP_DIR=$DIR" >> "$GITHUB_ENV"
           echo "Project dir: $DIR"
